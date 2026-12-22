@@ -1,0 +1,61 @@
+{
+  "dataset": "V01",
+  "source": "data/raw/dataset.csv",
+  "strategy": "time",
+  "seed": 42,
+  "smoke": false,
+  "cleaning": {
+    "rows_in": 45211,
+    "exact_duplicates": 0,
+    "duplicate_ids": 0,
+    "missing_target": 0,
+    "rows_out": 45211
+  },
+  "sizes": {
+    "train": 31649,
+    "val": 6781,
+    "test": 6781
+  },
+  "leakage": {
+    "id_column_overlap": {
+      "train_val": 0,
+      "train_test": 0,
+      "val_test": 0
+    },
+    "time_order_ok": true,
+    "ok": true
+  },
+  "row_ranges": {
+    "train": [
+      1,
+      31649
+    ],
+    "val": [
+      31650,
+      38430
+    ],
+    "test": [
+      38431,
+      45211
+    ]
+  },
+  "responses": {
+    "train": 1840,
+    "val": 781,
+    "test": 2668
+  },
+  "target_share": {
+    "train": {
+      "0": 0.9419,
+      "1": 0.0581
+    },
+    "val": {
+      "0": 0.8848,
+      "1": 0.1152
+    },
+    "test": {
+      "0": 0.6065,
+      "1": 0.3935
+    }
+  }
+}

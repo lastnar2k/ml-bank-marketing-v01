@@ -1,9 +1,6 @@
-"""Тесты данных (этап 2). Запуск: uv run pytest -m data
+"""Контракт V01 и порядок банковских контактов."""
 
-Шаблонные проверки идут по контракту configs/schema.yaml. Добавьте минимум две свои —
-про ваш домен: например, «сумма платежей не меньше месячного платежа»,
-«дата регистрации не в будущем», «доля класса в train и test отличается не больше чем на 3 п.п.».
-"""
+
 
 import pytest
 
@@ -36,3 +33,20 @@ def test_values_in_allowed_ranges(sample_df, schema):
 def test_splits_do_not_leak(splits, cfg):
     report = leakage_report(splits, cfg)
     assert report["ok"], report
+
+def test_no_future_information(sample_df, cfg):
+    features = set(cfg["features"]["numeric"] + cfg["features"]["categorical"])
+    assert features == set(sample_df.columns) - {"y", "row_id"}
+    assert "duration" not in sample_df and len(features) == 10
+
+
+def test_history_consistency(sample_df):
+    no_history = sample_df.previous == 0
+    assert (no_history == (sample_df.pdays == -1)).all()
+    assert sample_df.loc[no_history, "poutcome"].eq("unknown").all()
+
+
+def test_temporal_order(splits):
+    train, val, test = (splits[key].row_id for key in ("train", "val", "test"))
+    assert train.max() < val.min() < val.max() < test.min()
+    assert all(ids.is_monotonic_increasing for ids in (train, val, test))

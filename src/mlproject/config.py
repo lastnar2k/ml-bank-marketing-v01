@@ -58,6 +58,8 @@ def load_schema() -> dict[str, Any]:
 def paths(cfg: dict[str, Any], output_dir: str | Path | None = None) -> dict[str, Path | str]:
     """Куда писать артефакты. С output_dir всё уходит туда (так грейдер не трогает ваши отчёты)."""
     root = Path(cfg["_root"])
+    if cfg.get("_smoke") and not output_dir:
+        output_dir = root / ".cache" / "smoke"
     base = Path(output_dir).resolve() if output_dir else root
     p: dict[str, Path | str] = {
         "root": root,

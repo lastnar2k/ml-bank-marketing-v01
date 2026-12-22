@@ -1,6 +1,6 @@
 """Этап 2: загрузка, очистка и разбиение данных.
 
-    uv run python -m mlproject.data            # полный датасет (или sample, если полного нет)
+    uv run python -m mlproject.data            # полный датасет после mlproject.download
     uv run python -m mlproject.data --smoke    # быстрый прогон на части sample
 
 Результат: data/processed/{train,val,test}.parquet и reports/split_summary.json.
@@ -17,7 +17,8 @@ from typing import Any
 import pandas as pd
 from sklearn.model_selection import GroupShuffleSplit, train_test_split
 
-from mlproject.config import load_config, paths
+from mlproject.config import load_config, load_schema, paths
+from mlproject.validate import validate
 
 log = logging.getLogger("mlproject.data")
 SPLITS = ("train", "val", "test")
@@ -30,22 +31,20 @@ def read_table(path: Path) -> pd.DataFrame:
 
 
 def load_dataset(cfg: dict[str, Any], smoke: bool | None = None) -> pd.DataFrame:
-    """Полный датасет, если он скачан; иначе data/sample.csv. В smoke-режиме — часть sample."""
-    smoke = cfg.get("_smoke", False) if smoke is None else smoke
+    """Режим CI работает на sample. Полные отчёты требуют исходных данных UCI."""
+    smoke = cfg["_smoke"] if smoke is None else smoke
     root = Path(cfg["_root"])
-    full = root / cfg["data"]["full_path"]
-    sample = root / cfg["data"]["sample_path"]
-    if not smoke and full.exists():
-        df = read_table(full)
-        source = full
-    else:
-        if not smoke:
-            log.warning("полный датасет %s не найден — работаю на %s", full, sample)
-        df = read_table(sample)
-        source = sample
-        rows = cfg.get("smoke", {}).get("rows")
-        if smoke and rows and len(df) > rows:
-            df = df.sample(n=rows, random_state=cfg["project"]["seed"])
+    source = root / cfg["data"]["sample_path" if smoke else "full_path"]
+    if not source.exists():
+        raise FileNotFoundError(f"{source}: выполните uv run python -m mlproject.download")
+    df = read_table(source)
+    if errors := validate(df, load_schema(), cfg["data"]["target"]):
+        raise ValueError(errors)
+    if not smoke and (len(df) != 45211 or set(df.row_id) != set(range(1, 45212))):
+        raise ValueError("Ожидается полная хронология bank-full.csv")
+    if smoke and len(df) > cfg["smoke"]["rows"]:
+        df, _ = train_test_split(df, train_size=cfg["smoke"]["rows"], stratify=df.y,
+                                 random_state=cfg["project"]["seed"])
     df.attrs["source"] = str(source.relative_to(root))
     return df
 
@@ -63,7 +62,7 @@ def clean(df: pd.DataFrame, cfg: dict[str, Any]) -> tuple[pd.DataFrame, dict[str
     before = len(out)
     out = out[out[d["target"]].notna()]
     report["missing_target"] = before - len(out)
-    if d.get("time_column") and d["time_column"] in out:
+    if d.get("time_column") and d["time_column"] != d.get("id_column"):
         out = out.assign(**{d["time_column"]: pd.to_datetime(out[d["time_column"]])})
     if d.get("drop_columns"):
         out = out.drop(columns=[c for c in d["drop_columns"] if c in out])
@@ -147,6 +146,8 @@ def summarize(
         "cleaning": cleaning,
         "sizes": {name: len(part) for name, part in splits.items()},
         "leakage": leakage_report(splits, cfg),
+        "row_ranges": {n: [int(f.row_id.min()), int(f.row_id.max())] for n, f in splits.items()},
+        "responses": {n: int(f[target].sum()) for n, f in splits.items()},
     }
     if cfg["task"]["type"] != "regression":
         summary["target_share"] = {
@@ -170,7 +171,7 @@ def prepare(cfg: dict[str, Any], p: dict[str, Any]) -> dict[str, pd.DataFrame]:
     out = Path(p["reports"]) / "split_summary.json"
     out.write_text(json.dumps(summary, ensure_ascii=False, indent=2, default=str), "utf-8")
     if not summary["leakage"]["ok"]:
-        log.error("разбиение с утечкой: %s", summary["leakage"])
+        raise ValueError(f"Разбиение с утечкой: {summary['leakage']}")
     return splits
 
 

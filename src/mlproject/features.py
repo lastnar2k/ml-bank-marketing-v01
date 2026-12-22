@@ -5,7 +5,6 @@ from __future__ import annotations
 
 from typing import Any
 
-import numpy as np
 import pandas as pd
 from sklearn.compose import ColumnTransformer
 from sklearn.feature_extraction.text import TfidfVectorizer
@@ -15,11 +14,8 @@ from sklearn.preprocessing import FunctionTransformer, OneHotEncoder, StandardSc
 
 
 def add_features(df: pd.DataFrame) -> pd.DataFrame:
-    """Доменные признаки. Добавляйте свои сюда и перечисляйте их в config.yaml → features."""
-    out = df.copy()
-    if {"total_charges", "tenure_months"} <= set(out.columns):
-        out["charges_per_month"] = out["total_charges"] / np.maximum(out["tenure_months"], 1)
-    return out
+    """Пайплайн не использует сведения, появляющиеся после контакта."""
+    return df.drop(columns=["duration", "row_id", "y"], errors="ignore")
 
 
 def build_preprocessor(cfg: dict[str, Any]) -> ColumnTransformer:
