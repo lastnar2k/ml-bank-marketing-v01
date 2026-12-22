@@ -20,10 +20,10 @@ mlartifacts/
 .cache/
 logs/
 grade.json
-reports/predictions_test.parquet
 .env
 
 # веса бонусного проекта — на Hugging Face Hub, не в git
 bonus/**/*.safetensors
 bonus/**/*.ckpt
 bonus/**/*.gguf
+pytest-of-*/

@@ -1,0 +1,184 @@
+{
+  "schema_version": 1,
+  "dataset": "V01",
+  "track": "classic",
+  "task": "binary",
+  "primary_metric": "pr_auc",
+  "higher_is_better": true,
+  "success_threshold": 0.25,
+  "split": {
+    "strategy": "time",
+    "train": 31649,
+    "val": 6781,
+    "test": 6781
+  },
+  "smoke": false,
+  "baseline": "baseline",
+  "best": "baseline",
+  "selected_by": "val_pr_auc",
+  "models": {
+    "dummy": {
+      "family": "dummy",
+      "framework": "sklearn",
+      "params": {},
+      "fit_seconds": 0.227,
+      "val": {
+        "roc_auc": 0.5,
+        "pr_auc": 0.115175,
+        "f1": 0.0,
+        "recall": 0.0,
+        "precision": 0.0,
+        "balanced_accuracy": 0.5,
+        "accuracy": 0.884825,
+        "log_loss": 0.380663,
+        "brier": 0.105163
+      },
+      "test": {
+        "roc_auc": 0.5,
+        "pr_auc": 0.393452,
+        "f1": 0.0,
+        "recall": 0.0,
+        "precision": 0.0,
+        "balanced_accuracy": 0.5,
+        "accuracy": 0.606548,
+        "log_loss": 1.155678,
+        "brier": 0.351083
+      }
+    },
+    "baseline": {
+      "family": "linear",
+      "framework": "sklearn",
+      "params": {
+        "C": 1.0,
+        "class_weight": null
+      },
+      "fit_seconds": 0.195,
+      "val": {
+        "roc_auc": 0.677851,
+        "pr_auc": 0.288128,
+        "f1": 0.083037,
+        "recall": 0.044814,
+        "precision": 0.564516,
+        "balanced_accuracy": 0.520157,
+        "accuracy": 0.886005,
+        "log_loss": 0.367767,
+        "brier": 0.099638
+      },
+      "test": {
+        "roc_auc": 0.649264,
+        "pr_auc": 0.510603,
+        "f1": 0.298826,
+        "recall": 0.209895,
+        "precision": 0.518519,
+        "balanced_accuracy": 0.541733,
+        "accuracy": 0.612447,
+        "log_loss": 1.035803,
+        "brier": 0.317617
+      }
+    },
+    "boosting": {
+      "family": "boosting",
+      "framework": "lightgbm",
+      "params": {
+        "library": "lightgbm",
+        "n_estimators": 250,
+        "learning_rate": 0.03511459404627078,
+        "num_leaves": 7,
+        "class_weight": null,
+        "deterministic": true,
+        "force_col_wise": true,
+        "min_child_samples": 7,
+        "subsample": 0.7099578001574346,
+        "colsample_bytree": 0.9516242336904155,
+        "reg_lambda": 0.9309970505502364,
+        "subsample_freq": 1
+      },
+      "fit_seconds": 0.476,
+      "val": {
+        "roc_auc": 0.68502,
+        "pr_auc": 0.261256,
+        "f1": 0.029814,
+        "recall": 0.015365,
+        "precision": 0.5,
+        "balanced_accuracy": 0.506682,
+        "accuracy": 0.884825,
+        "log_loss": 0.356788,
+        "brier": 0.100939
+      },
+      "test": {
+        "roc_auc": 0.635093,
+        "pr_auc": 0.505817,
+        "f1": 0.306783,
+        "recall": 0.223763,
+        "precision": 0.487745,
+        "balanced_accuracy": 0.53566,
+        "accuracy": 0.602124,
+        "log_loss": 0.976757,
+        "brier": 0.308871
+      }
+    },
+    "nn": {
+      "family": "nn",
+      "framework": "torch",
+      "params": {
+        "framework": "auto",
+        "hidden": [
+          64,
+          32
+        ],
+        "dropout": 0.2,
+        "lr": 0.001,
+        "weight_decay": 0.0001,
+        "epochs": 40,
+        "batch_size": 256,
+        "patience": 6
+      },
+      "fit_seconds": 7.243,
+      "val": {
+        "roc_auc": 0.530237,
+        "pr_auc": 0.116277,
+        "f1": 0.195724,
+        "recall": 0.527529,
+        "precision": 0.120152,
+        "balanced_accuracy": 0.512348,
+        "accuracy": 0.500664,
+        "log_loss": 0.37642,
+        "brier": 0.1083
+      },
+      "epochs_trained": 7,
+      "holdout_loss": [
+        0.3887321352958679,
+        0.39014142751693726,
+        0.3976059556007385,
+        0.40052589774131775,
+        0.39859113097190857,
+        0.4023674726486206,
+        0.40191638469696045
+      ],
+      "test": {
+        "roc_auc": 0.508065,
+        "pr_auc": 0.407704,
+        "f1": 0.335821,
+        "recall": 0.303598,
+        "precision": 0.375696,
+        "balanced_accuracy": 0.488172,
+        "accuracy": 0.527503,
+        "log_loss": 0.835757,
+        "brier": 0.290109
+      }
+    }
+  },
+  "calibrated_test": {
+    "roc_auc": 0.649264,
+    "pr_auc": 0.510603,
+    "f1": 0.390315,
+    "recall": 0.302099,
+    "precision": 0.5513,
+    "balanced_accuracy": 0.571302,
+    "accuracy": 0.628668,
+    "log_loss": 0.824824,
+    "brier": 0.284577
+  },
+  "mlflow_run_id": "41467e6126e54d0eae1a9d7972ff0ce8",
+  "generated_at": "2026-12-22T06:49:22+00:00"
+}

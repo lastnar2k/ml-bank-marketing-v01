@@ -77,34 +77,58 @@ class Trainer:
         self.pipes: dict[str, Any] = {}
         self.test_preds: dict[str, tuple] = {}
 
-    def fit_eval(self, name: str, estimator, family: str, framework: str,
-                 params: dict[str, Any], log_run: bool = True) -> dict[str, Any]:
-        import mlflow
-
+    def fit_eval(self, name, estimator, family, framework, params):
+        """Сравнение моделей ограничено валидационным окном до фиксации победителя."""
         pipe = make_pipeline(self.cfg, estimator)
         start = time.perf_counter()
         pipe.fit(self.X["train"], self.y["train"])
-        fit_seconds = round(time.perf_counter() - start, 3)
-        rec: dict[str, Any] = {"family": family, "framework": framework,
-                               "params": params, "fit_seconds": fit_seconds}
-        for part in ("val", "test"):
-            pred, proba = predict(pipe, self.X[part], self.cfg)
-            rec[part] = compute_all(self.task, self.y[part], pred, proba)
-            if part == "test":
-                self.test_preds[name] = (pred, proba)
-        if log_run:
+        elapsed = round(time.perf_counter() - start, 3)
+        pred, proba = predict(pipe, self.X["val"], self.cfg)
+        scores = compute_all(self.task, self.y["val"], pred, proba)
+        self.records[name] = {
+            "family": family, "framework": framework, "params": params,
+            "fit_seconds": elapsed, "val": scores,
+        }
+        self.pipes[name] = pipe
+        log.info("%s: val %s = %.5f", name, self.metric, scores[self.metric])
+
+    def evaluate_frozen(self, best):
+        """Сигмоидная калибровка только по val. Тестовые метки не участвуют в выборе."""
+        import mlflow
+        from sklearn.calibration import CalibratedClassifierCV
+        from sklearn.frozen import FrozenEstimator
+
+        raw = self.pipes[best]
+        calibrated = CalibratedClassifierCV(FrozenEstimator(raw), method="sigmoid")
+        calibrated.fit(self.X["val"], self.y["val"])
+        self.deployed = calibrated
+        for name, pipe in self.pipes.items():
+            rec = self.records[name]
+            pred, proba = predict(pipe, self.X["test"], self.cfg)
+            rec["test"] = compute_all(self.task, self.y["test"], pred, proba)
+            self.test_preds[name] = pred, proba
             with mlflow.start_run(run_name=name, nested=True):
-                mlflow.set_tags({"model_name": name, "family": family, "framework": framework})
-                mlflow.log_params({k: str(v)[:250] for k, v in params.items()})
-                mlflow.log_metric("fit_seconds", fit_seconds)
+                mlflow.set_tags({"model_name": name, "family": rec["family"],
+                                 "framework": rec["framework"]})
+                mlflow.log_params({k: str(v) for k, v in rec["params"].items()})
+                mlflow.log_metric("fit_seconds", rec["fit_seconds"])
                 for part in ("val", "test"):
                     mlflow.log_metrics({f"{part}_{k}": v for k, v in rec[part].items()})
-        self.records[name] = rec
-        self.pipes[name] = pipe
-        log.info("%-9s val %s=%.4f  test %s=%.4f  (%.1f c)", name, self.metric,
-                 rec["val"].get(self.metric, float("nan")), self.metric,
-                 rec["test"].get(self.metric, float("nan")), fit_seconds)
-        return rec
+        labels, probs = predict(calibrated, self.X["test"], self.cfg)
+        self.deployed_scores = compute_all(self.task, self.y["test"], labels, probs)
+        self.test_preds["calibrated"] = labels, probs
+        mlflow.log_metrics({f"calibrated_{k}": v for k, v in self.deployed_scores.items()})
+        if not self.cfg["_smoke"]:
+            # Вклады TreeSHAP нужны и в случае победы другой модели.
+            boost = self.pipes["boosting"]
+            transformed = boost[:-1].transform(self.X["test"])
+            contrib = boost[-1].booster_.predict(transformed, pred_contrib=True)
+            names = boost["prep"].get_feature_names_out()
+            pd.DataFrame({
+                "feature": names, "mean_abs_shap": np.abs(contrib[:, :-1]).mean(axis=0),
+            }).sort_values("mean_abs_shap", ascending=False).to_csv(
+                Path(self.p["reports"]) / "boosting_shap.csv", index=False
+            )
 
     def tune_boosting(self) -> tuple[dict[str, Any], pd.DataFrame]:
         import mlflow
@@ -160,11 +184,16 @@ class Trainer:
                           best_params)
             nn_cfg = cfg["models"]["nn"]
             nn_model, framework = make_nn_model(self.task, nn_cfg, self.seed)
+            if framework != "torch" and not cfg["_smoke"]:
+                raise RuntimeError("Полный эксперимент требует uv sync --group torch")
             if framework != "torch":
                 log.warning("PyTorch не найден — нейросеть обучена через sklearn MLP. "
                             "Для зачёта этапа 3 нужен PyTorch: uv sync --group torch")
             self.fit_eval("nn", nn_model, "nn", framework, nn_cfg)
 
+            if framework == "torch":
+                self.records["nn"]["epochs_trained"] = nn_model.n_epochs_
+                self.records["nn"]["holdout_loss"] = nn_model.history_
             candidates = [n for n in self.records if n != "dummy"]
             best = candidates[0]
             for name in candidates[1:]:
@@ -172,18 +201,19 @@ class Trainer:
                           self.records[best]["val"][self.metric], self.metric):
                     best = name
             mlflow.set_tag("best_model", best)
+            self.evaluate_frozen(best)
             mlflow.log_metric(f"best_test_{self.metric}", self.records[best]["test"][self.metric])
             result = self.save(best, trials, parent.info.run_id)
             if cfg["mlflow"].get("log_model"):
                 self.log_model(best)
-        self.export_runs()
+        self.export_runs(parent.info.run_id)
         return result
 
     def save(self, best: str, trials: pd.DataFrame, run_id: str) -> dict[str, Any]:
         cfg, p = self.cfg, self.p
         reports, models = Path(p["reports"]), Path(p["models"])
-        pipe = self.pipes[best]
-        joblib.dump(pipe, models / "model.joblib")
+        pipe = self.deployed
+        joblib.dump(pipe, models / "model.joblib", compress=3)
         now = datetime.now(UTC)
         meta = {
             "model_version": f"{cfg['project']['name']}-{best}-{now:%Y%m%d%H%M}",
@@ -198,7 +228,8 @@ class Trainer:
             "classes": [v.item() if hasattr(v, "item") else v
                         for v in getattr(pipe, "classes_", [])],
             "decision_threshold": cfg["task"].get("decision_threshold"),
-            "test_metrics": self.records[best]["test"],
+            "test_metrics": self.deployed_scores,
+            "calibration": "sigmoid fitted on val",
             "trained_at": now.isoformat(timespec="seconds"),
             "mlflow_run_id": run_id,
             "sklearn_version": sklearn.__version__,
@@ -221,6 +252,7 @@ class Trainer:
             "best": best,
             "selected_by": f"val_{self.metric}",
             "models": self.records,
+            "calibrated_test": self.deployed_scores,
             "mlflow_run_id": run_id,
             "generated_at": now.isoformat(timespec="seconds"),
         }
@@ -239,7 +271,7 @@ class Trainer:
         for name, (pred, proba) in self.test_preds.items():
             out[f"{name}__pred"] = pred
             if proba is not None:
-                for j, cls in enumerate(self.pipes[name].classes_):
+                for j, cls in enumerate(self.deployed.classes_):
                     out[f"{name}__proba__{cls}"] = proba[:, j]
         out.to_parquet(path, index=False)
 
@@ -253,7 +285,7 @@ class Trainer:
             # Здесь доверяем только тому, что обучили сами.
             import skops.io as sio
 
-            pipe = self.pipes[best]
+            pipe = self.deployed
             trusted = sio.get_untrusted_types(data=sio.dumps(pipe))
             mlflow.sklearn.log_model(
                 sk_model=pipe, name="model", skops_trusted_types=trusted,
@@ -262,10 +294,11 @@ class Trainer:
         except Exception as exc:  # регистрация модели — приятный бонус, а не повод падать
             log.warning("не удалось записать модель в MLflow: %s", exc)
 
-    def export_runs(self) -> None:
+    def export_runs(self, parent_id: str) -> None:
         import mlflow
 
         runs = mlflow.search_runs(experiment_names=[self.cfg["mlflow"]["experiment"]])
+        runs = runs[(runs.run_id == parent_id) | (runs["tags.mlflow.parentRunId"] == parent_id)]
         keep = [c for c in runs.columns if c in ("run_id", "status", "start_time")
                 or c.startswith(("params.", "metrics.", "tags.mlflow.runName",
                                  "tags.mlflow.parentRunId", "tags.family", "tags.framework"))]

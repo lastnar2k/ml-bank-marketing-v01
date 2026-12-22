@@ -1,0 +1,41 @@
+{
+  "model_version": "bank-marketing-v01-baseline-202612220649",
+  "model_name": "baseline",
+  "family": "linear",
+  "framework": "sklearn",
+  "task": "binary",
+  "target": "y",
+  "input_columns": [
+    "balance",
+    "day",
+    "campaign",
+    "pdays",
+    "previous",
+    "housing",
+    "loan",
+    "contact",
+    "month",
+    "poutcome"
+  ],
+  "classes": [
+    0,
+    1
+  ],
+  "decision_threshold": 0.2,
+  "test_metrics": {
+    "roc_auc": 0.649264,
+    "pr_auc": 0.510603,
+    "f1": 0.390315,
+    "recall": 0.302099,
+    "precision": 0.5513,
+    "balanced_accuracy": 0.571302,
+    "accuracy": 0.628668,
+    "log_loss": 0.824824,
+    "brier": 0.284577
+  },
+  "calibration": "sigmoid fitted on val",
+  "trained_at": "2026-12-22T06:49:22+00:00",
+  "mlflow_run_id": "41467e6126e54d0eae1a9d7972ff0ce8",
+  "sklearn_version": "1.9.1",
+  "smoke": false
+}

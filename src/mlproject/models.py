@@ -37,7 +37,7 @@ def make_boosting(task: str, params: dict[str, Any], seed: int):
     cls = LGBMRegressor if task == "regression" else LGBMClassifier
     if task == "regression":
         kw.pop("class_weight", None)
-    return cls(random_state=seed, verbose=-1, n_jobs=-1, **kw)
+    return cls(random_state=seed, verbose=-1, n_jobs=2, **kw)
 
 
 def boosting_space(trial) -> dict[str, Any]:

@@ -53,16 +53,16 @@ class _TorchMLPBase(BaseEstimator):
     def fit(self, X, y):
         import torch
 
+        torch.set_num_threads(1)
         torch.manual_seed(self.seed)
-        rng = np.random.default_rng(self.seed)
         dev = "cuda" if self.device == "auto" and torch.cuda.is_available() else (
             "cpu" if self.device == "auto" else self.device)
         X = _dense(X)
         t = self._target(np.asarray(y))
         # 10 % train отдаём под раннюю остановку, test и val не трогаем
-        idx = rng.permutation(len(X))
+        idx = np.arange(len(X))
         n_hold = max(1, int(0.1 * len(X)))
-        hold, tr = idx[:n_hold], idx[n_hold:]
+        hold, tr = idx[-n_hold:], idx[:-n_hold]
         Xt = torch.tensor(X[tr], device=dev)
         yt = torch.tensor(t[tr], device=dev)
         Xh = torch.tensor(X[hold], device=dev)
