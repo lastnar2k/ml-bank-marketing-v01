@@ -26,7 +26,9 @@ EXAMPLE = {
 class Features(BaseModel):
     """Планируемый контакт и данные о прошлых кампаниях."""
 
-    model_config = ConfigDict(extra="forbid", strict=True, json_schema_extra={"examples": [EXAMPLE]})
+    model_config = ConfigDict(
+        extra="forbid", strict=True, json_schema_extra={"examples": [EXAMPLE]}
+    )
 
     balance: int = Field(ge=-100000, le=1000000, description="Средний годовой остаток, евро")
     day: int = Field(ge=1, le=31)
@@ -36,7 +38,9 @@ class Features(BaseModel):
     housing: Literal["yes", "no"]
     loan: Literal["yes", "no"]
     contact: Literal["cellular", "telephone", "unknown"]
-    month: Literal["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
+    month: Literal[
+        "jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"
+    ]
     poutcome: Literal["unknown", "other", "failure", "success"]
 
     @model_validator(mode="after")

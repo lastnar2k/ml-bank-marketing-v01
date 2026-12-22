@@ -163,7 +163,8 @@ def importance(cfg, pipe, X: pd.DataFrame, y: pd.Series, metric: str, task: str,
     fig, ax = plt.subplots(figsize=(7, 5))
     ax.barh(top["feature"], top["importance"], xerr=top["std"], color="#176d76", capsize=3)
     ax.axvline(0, color="gray", lw=1)
-    ax.set(title="Вклад признаков в ранжирование", xlabel="Снижение AP при перестановке, среднее ± SD")
+    ax.set(title="Вклад признаков в ранжирование",
+           xlabel="Снижение AP при перестановке, среднее ± SD")
     fig.tight_layout()
     fig.savefig(fig_dir / "feature_importance.png", dpi=120)
     plt.close(fig)
@@ -217,7 +218,8 @@ def update_model_card(card: Path, metrics: dict[str, Any], ev: dict[str, Any]) -
         mark = " (лучшая)" if name == metrics["best"] else ""
         lines.append(f"| {name}{mark} | {rec['family']}/{rec['framework']} | {ci['value']:.4f} | "
                      f"[{ci['ci_low']:.4f}; {ci['ci_high']:.4f}] |")
-    d = ev["delta_best_vs_boosting"] if metrics["best"] == metrics["baseline"] else ev["delta_best_vs_baseline"]
+    rival = "boosting" if metrics["best"] == metrics["baseline"] else "baseline"
+    d = ev[f"delta_best_vs_{rival}"]
     lines += ["", f"Разница {d['best']} − {d['baseline']}: {d['delta']:+.4f} "
                   f"[{d['ci_low']:+.4f}; {d['ci_high']:+.4f}].", ""]
     if ev.get("calibration") and ev["calibration"].get("ece") is not None:

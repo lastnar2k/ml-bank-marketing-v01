@@ -1,0 +1,127 @@
+{
+  "evidently_version": "0.7.23",
+  "model_version": "bank-marketing-v01-baseline-202612220649",
+  "unknown_contact_share": 0.037605,
+  "p95_processing_ms": null,
+  "thresholds": {
+    "drift_share": 0.3,
+    "metric_drop": 0.05,
+    "unknown_contact": 0.25,
+    "p95_ms": 100
+  },
+  "reference": "val",
+  "reference_rows": 6781,
+  "current_rows": 6781,
+  "shift": {
+    "source": "unchanged_test"
+  },
+  "columns_checked": 10,
+  "drifted_columns": [
+    "balance",
+    "day",
+    "pdays",
+    "previous",
+    "housing",
+    "contact",
+    "month",
+    "poutcome"
+  ],
+  "share_drifted": 0.8,
+  "dataset_drift": true,
+  "prediction_drift": true,
+  "evidently_overall": {
+    "count": 9.0,
+    "share": 0.8181818181818182,
+    "drift_share_threshold": 0.5
+  },
+  "columns": [
+    {
+      "column": "balance",
+      "method": "Wasserstein distance (normed)",
+      "threshold": 0.1,
+      "value": 0.3188010788682332,
+      "drifted": true
+    },
+    {
+      "column": "day",
+      "method": "Wasserstein distance (normed)",
+      "threshold": 0.1,
+      "value": 0.4491556356542635,
+      "drifted": true
+    },
+    {
+      "column": "campaign",
+      "method": "Wasserstein distance (normed)",
+      "threshold": 0.1,
+      "value": 0.08974439982858964,
+      "drifted": false
+    },
+    {
+      "column": "pdays",
+      "method": "Wasserstein distance (normed)",
+      "threshold": 0.1,
+      "value": 0.29303818172142676,
+      "drifted": true
+    },
+    {
+      "column": "previous",
+      "method": "Wasserstein distance (normed)",
+      "threshold": 0.1,
+      "value": 0.17400324282206964,
+      "drifted": true
+    },
+    {
+      "column": "prediction",
+      "method": "Wasserstein distance (normed)",
+      "threshold": 0.1,
+      "value": 0.8484322370961276,
+      "drifted": true
+    },
+    {
+      "column": "housing",
+      "method": "Jensen-Shannon distance",
+      "threshold": 0.1,
+      "value": 0.3873411397532591,
+      "drifted": true
+    },
+    {
+      "column": "loan",
+      "method": "Jensen-Shannon distance",
+      "threshold": 0.1,
+      "value": 0.07945870836830943,
+      "drifted": false
+    },
+    {
+      "column": "contact",
+      "method": "Jensen-Shannon distance",
+      "threshold": 0.1,
+      "value": 0.12003048888199386,
+      "drifted": true
+    },
+    {
+      "column": "month",
+      "method": "Jensen-Shannon distance",
+      "threshold": 0.1,
+      "value": 0.6235745746241255,
+      "drifted": true
+    },
+    {
+      "column": "poutcome",
+      "method": "Jensen-Shannon distance",
+      "threshold": 0.1,
+      "value": 0.19932956465815446,
+      "drifted": true
+    }
+  ],
+  "quality": {
+    "metric": "pr_auc",
+    "reference": 0.5106,
+    "current": 0.5106,
+    "drop": 0.0
+  },
+  "alerts": [
+    "дрейф в 8 из 10 признаков (80%)"
+  ],
+  "action": "проверить состав окна, доступность сервиса и метки",
+  "smoke": false
+}

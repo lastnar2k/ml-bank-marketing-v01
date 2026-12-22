@@ -1,0 +1,62 @@
+name: ML pipeline
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ml-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Tests and smoke pipeline
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      OMP_NUM_THREADS: "2"
+      OPENBLAS_NUM_THREADS: "1"
+      DO_NOT_TRACK: "1"
+      MLFLOW_DISABLE_TELEMETRY: "true"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.3.3
+        with:
+          enable-cache: true
+      - run: uv sync --locked
+      - run: uv run ruff check src/mlproject tests
+      - run: uv run pytest -m "data or model or api"
+      - run: uv run python -m mlproject.train --smoke --output-dir .cache/smoke
+      - run: uv run python -m mlproject.monitor --smoke --output-dir .cache/smoke
+      - name: Check smoke results
+        run: |
+          uv run python - <<'PY'
+          import json
+          from pathlib import Path
+          report = json.loads(Path(".cache/smoke/reports/drift_summary.json").read_text())
+          assert report["smoke"] and report["columns_checked"] == 10
+          assert "contact" in report["drifted_columns"]
+          assert report["unknown_contact_share"] == 1
+          PY
+          git diff --exit-code -- models reports
+  docker:
+    name: Docker service
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build -t bank-v01 .
+      - name: Verify the packaged service
+        run: |
+          docker run -d --name bank -p 127.0.0.1:8000:8000 bank-v01
+          curl --retry 20 --retry-connrefused --retry-delay 2 -fsS http://127.0.0.1:8000/health
+          docker exec bank python -m mlproject.benchmark --warmup 1 --count 3 --output /tmp/latency.json
+          test "$(docker exec bank id -u)" != 0
+      - name: Container logs
+        if: failure()
+        run: docker logs bank

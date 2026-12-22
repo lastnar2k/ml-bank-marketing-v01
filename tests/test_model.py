@@ -4,8 +4,8 @@ import json
 from pathlib import Path
 
 import joblib
-import pandas as pd
 import numpy as np
+import pandas as pd
 import pytest
 
 from mlproject import data as data_mod
@@ -37,6 +37,7 @@ def test_prediction_ignores_id(smoke_model, splits, cfg):
     id_col = cfg["data"]["id_column"]
     shuffled[id_col] = shuffled[id_col].sample(frac=1, random_state=0).to_numpy()
     np.testing.assert_allclose(smoke_model.predict_proba(X), smoke_model.predict_proba(shuffled))
+
 
 def test_deployed_model_matches_snapshot(model_path, sample_df, cfg):
     root = Path(cfg["_root"])
