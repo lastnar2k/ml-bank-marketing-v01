@@ -24,13 +24,13 @@ ENV UV_COMPILE_BYTECODE=0 \
 # 1) Зависимости отдельным слоем: пересобираются, только когда меняется uv.lock.
 #    Для регрессии достаточно основной группы зависимостей.
 COPY pyproject.toml uv.lock README.md ./
-RUN uv sync --locked --no-dev --no-install-project
+RUN --mount=type=cache,target=/root/.cache/uv uv sync --locked --no-dev --no-install-project
 
 # 2) Код, конфиги и обученная модель
 COPY src/ src/
 COPY configs/ configs/
 COPY models/ models/
-RUN uv sync --locked --no-dev
+RUN --mount=type=cache,target=/root/.cache/uv uv sync --locked --no-dev
 
 ENV PATH="/app/.venv/bin:$PATH" \
     MODEL_PATH=/app/models/model.joblib

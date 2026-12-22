@@ -54,9 +54,21 @@ jobs:
       - name: Verify the packaged service
         run: |
           docker run -d --name bank -p 127.0.0.1:8000:8000 bank-v01
-          curl --retry 20 --retry-connrefused --retry-delay 2 -fsS http://127.0.0.1:8000/health
+          for attempt in {1..45}; do
+            state=$(docker inspect --format '{{.State.Health.Status}}' bank)
+            if [ "$state" = healthy ]; then
+              break
+            fi
+            if [ "$state" = unhealthy ] || [ "$(docker inspect --format '{{.State.Running}}' bank)" != true ]; then
+              docker inspect --format '{{json .State.Health}}' bank
+              exit 1
+            fi
+            sleep 2
+          done
+          test "$state" = healthy
+          curl --max-time 10 -fsS http://127.0.0.1:8000/health
           docker exec bank python -m mlproject.benchmark --warmup 1 --count 3 --output /tmp/latency.json
-          test "$(docker exec bank id -u)" != 0
+          test "$(docker exec bank id -u)" = 10001
       - name: Container logs
         if: failure()
         run: docker logs bank
