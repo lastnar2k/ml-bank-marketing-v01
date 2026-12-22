@@ -31,7 +31,7 @@ def _(json, mo, pd, reports):
                f"{_evaluation['models'][name]['ci_high']:.3f}]"}
         for name, rec in _metrics["models"].items()
     ])
-    _d = _evaluation["delta_best_vs_baseline"]
+    _d = _evaluation["delta_best_vs_boosting"] if _metrics["best"] == "baseline" else _evaluation["delta_best_vs_baseline"]
     mo.vstack([
         mo.md(f"## Сравнение моделей (лучшая — **{_metrics['best']}**)"),
         _table,

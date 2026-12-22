@@ -66,9 +66,16 @@ def compute_all(task: str, y_true, y_pred, proba=None) -> dict[str, float]:
     return out
 
 
+def resample_blocks(rng, size: int, block_size: int) -> np.ndarray:
+    """Круговой блочный bootstrap сохраняет порядок соседних контактов внутри блока."""
+    starts = rng.integers(0, size, size=(size + block_size - 1) // block_size)
+    blocks = (starts[:, None] + np.arange(block_size)) % size
+    return blocks.ravel()[:size]
+
+
 def bootstrap_ci(
     name: str, task: str, y_true, y_pred, proba=None,
-    n: int = 1000, level: float = 0.95, seed: int = 42,
+    n: int = 1000, level: float = 0.95, seed: int = 42, block_size: int = 1,
 ) -> dict[str, float]:
     """Перцентильный бутстреп: пересэмплируем test с возвращением и пересчитываем метрику."""
     fn = metric_fn(name, task)
@@ -77,7 +84,7 @@ def bootstrap_ci(
     rng = np.random.default_rng(seed)
     values = []
     for _ in range(n):
-        idx = rng.integers(0, len(y_true), len(y_true))
+        idx = resample_blocks(rng, len(y_true), block_size)
         try:
             values.append(fn(y_true[idx], y_pred[idx], None if proba is None else proba[idx]))
         except ValueError:  # в выборку попал один класс
@@ -99,7 +106,7 @@ def _take(outputs: tuple, idx: np.ndarray) -> tuple:
 
 def paired_delta_ci(
     name: str, task: str, y_true, a: tuple, b: tuple,
-    n: int = 1000, level: float = 0.95, seed: int = 42,
+    n: int = 1000, level: float = 0.95, seed: int = 42, block_size: int = 1,
 ) -> dict[str, float]:
     """Разница метрик моделей a и b на одних и тех же бутстреп-выборках (парный бутстреп)."""
     fn = metric_fn(name, task)
@@ -107,7 +114,7 @@ def paired_delta_ci(
     rng = np.random.default_rng(seed)
     deltas = []
     for _ in range(n):
-        idx = rng.integers(0, len(y_true), len(y_true))
+        idx = resample_blocks(rng, len(y_true), block_size)
         try:
             va = fn(y_true[idx], *_take(a, idx))
             vb = fn(y_true[idx], *_take(b, idx))
@@ -116,7 +123,7 @@ def paired_delta_ci(
         deltas.append(va - vb)
     alpha = (1 - level) / 2
     return {
-        "delta": round(float(np.mean(deltas)), 6),
+        "delta": round(float(fn(y_true, *a) - fn(y_true, *b)), 6),
         "ci_low": round(float(np.quantile(deltas, alpha)), 6),
         "ci_high": round(float(np.quantile(deltas, 1 - alpha)), 6),
         "level": level,

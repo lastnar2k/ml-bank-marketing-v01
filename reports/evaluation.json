@@ -1,0 +1,95 @@
+{
+  "primary_metric": "pr_auc",
+  "level": 0.95,
+  "n_bootstrap": 1000,
+  "block_size": 50,
+  "method": "circular moving block bootstrap",
+  "models": {
+    "dummy": {
+      "value": 0.393452,
+      "ci_low": 0.364106,
+      "ci_high": 0.423101,
+      "n_bootstrap": 1000,
+      "level": 0.95
+    },
+    "baseline": {
+      "value": 0.510603,
+      "ci_low": 0.477396,
+      "ci_high": 0.545125,
+      "n_bootstrap": 1000,
+      "level": 0.95
+    },
+    "boosting": {
+      "value": 0.505817,
+      "ci_low": 0.471397,
+      "ci_high": 0.541795,
+      "n_bootstrap": 1000,
+      "level": 0.95
+    },
+    "nn": {
+      "value": 0.407704,
+      "ci_low": 0.372069,
+      "ci_high": 0.449223,
+      "n_bootstrap": 1000,
+      "level": 0.95
+    }
+  },
+  "delta_best_vs_baseline": {
+    "best": "baseline",
+    "baseline": "baseline",
+    "delta": 0.0,
+    "ci_low": 0.0,
+    "ci_high": 0.0,
+    "level": 0.95
+  },
+  "delta_best_vs_boosting": {
+    "best": "baseline",
+    "baseline": "boosting",
+    "delta": 0.004787,
+    "ci_low": -0.010276,
+    "ci_high": 0.020922,
+    "level": 0.95
+  },
+  "delta_best_vs_dummy": {
+    "best": "baseline",
+    "baseline": "dummy",
+    "delta": 0.117151,
+    "ci_low": 0.091001,
+    "ci_high": 0.148825,
+    "level": 0.95
+  },
+  "best": "baseline",
+  "test_metrics_best": {
+    "roc_auc": 0.649264,
+    "pr_auc": 0.510603,
+    "f1": 0.390315,
+    "recall": 0.302099,
+    "precision": 0.5513,
+    "balanced_accuracy": 0.571302,
+    "accuracy": 0.628668,
+    "log_loss": 0.824824,
+    "brier": 0.284577
+  },
+  "calibration": {
+    "brier": 0.284577,
+    "ece": 0.231314,
+    "n_bins": 10
+  },
+  "before_calibration": {
+    "brier": 0.3176173843660152,
+    "ece": 0.294551
+  },
+  "top_decile": {
+    "contacts": 679,
+    "hits": 324,
+    "precision": 0.47717231222385864,
+    "lift": 1.2127831518703094,
+    "recall": 0.12143928035982009
+  },
+  "confusion": {
+    "tn": 3457,
+    "fp": 656,
+    "fn": 1862,
+    "tp": 806
+  }
+}

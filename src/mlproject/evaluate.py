@@ -38,7 +38,6 @@ from sklearn.metrics import (  # noqa: E402
 
 from mlproject import data as data_mod  # noqa: E402
 from mlproject.config import load_config, paths  # noqa: E402
-from mlproject.features import feature_names  # noqa: E402
 from mlproject.metrics import (  # noqa: E402
     bootstrap_ci,
     compute_all,
@@ -69,19 +68,20 @@ def intervals(cfg, metrics, preds) -> dict[str, Any]:
     task, metric = metrics["task"], metrics["primary_metric"]
     ev = cfg["evaluation"]
     y = preds["y_true"].to_numpy()
-    out: dict[str, Any] = {"primary_metric": metric, "level": ev["ci_level"],
-                           "n_bootstrap": ev["n_bootstrap"], "models": {}}
-    for name in metrics["models"]:
-        pred, proba = model_outputs(preds, name)
-        out["models"][name] = bootstrap_ci(metric, task, y, pred, proba, n=ev["n_bootstrap"],
-                                           level=ev["ci_level"], seed=cfg["project"]["seed"])
-    best, base = metrics["best"], metrics["baseline"]
-    out["delta_best_vs_baseline"] = {
-        "best": best, "baseline": base,
-        **paired_delta_ci(metric, task, y, model_outputs(preds, best),
-                          model_outputs(preds, base), n=ev["n_bootstrap"],
-                          level=ev["ci_level"], seed=cfg["project"]["seed"]),
-    }
+    kwargs = dict(n=ev["n_bootstrap"], level=ev["ci_level"],
+                  seed=cfg["project"]["seed"], block_size=ev["block_size"])
+    out = {"primary_metric": metric, "level": ev["ci_level"],
+           "n_bootstrap": ev["n_bootstrap"], "block_size": ev["block_size"],
+           "method": "circular moving block bootstrap", "models": {}}
+    outputs = {name: model_outputs(preds, name) for name in metrics["models"]}
+    for name, pair in outputs.items():
+        out["models"][name] = bootstrap_ci(metric, task, y, *pair, **kwargs)
+    best = metrics["best"]
+    for other in ("baseline", "boosting", "dummy"):
+        out[f"delta_best_vs_{other}"] = {
+            "best": best, "baseline": other,
+            **paired_delta_ci(metric, task, y, outputs[best], outputs[other], **kwargs),
+        }
     return out
 
 
@@ -145,32 +145,9 @@ def diagnostic_plots(task, y, pred, proba, classes, fig_dir: Path) -> None:
 def importance(cfg, pipe, X: pd.DataFrame, y: pd.Series, metric: str, task: str,
                fig_dir: Path) -> pd.DataFrame:
     rows = []
-    # 1) SHAP-значения: у LightGBM они встроены (pred_contrib=True), пакет shap не нужен
-    model = pipe.named_steps["model"]
-    if type(model).__module__.startswith("lightgbm"):
-        Xt = pipe[:-1].transform(X)
-        contrib = model.predict(Xt, pred_contrib=True)
-        contrib = contrib.toarray() if hasattr(contrib, "toarray") else np.asarray(contrib)
-        names = feature_names(pipe)
-        k = len(names) + 1
-        if contrib.shape[1] != k:  # мультикласс: блоки по классам
-            contrib = contrib.reshape(len(Xt), -1, k).mean(axis=1)
-        values = np.abs(contrib[:, :-1]).mean(axis=0)
-        rows += [{"feature": n, "method": "shap_mean_abs", "importance": float(v), "std": None}
-                 for n, v in zip(names, values, strict=True)]
-        try:  # beeswarm, если установлен shap (uv sync --group explain)
-            import shap
-
-            shap.summary_plot(contrib[:, :-1], Xt, feature_names=names, show=False,
-                              max_display=15)
-            plt.tight_layout()
-            plt.savefig(fig_dir / "shap_beeswarm.png", dpi=120)
-            plt.close("all")
-        except Exception:  # shap не установлен или не справился — это необязательный график
-            plt.close("all")
-    # 2) permutation importance по исходным колонкам — работает для любой модели
-    n = min(len(X), 2000)
-    Xs, ys = X.iloc[:n], y.iloc[:n]
+    # Все 6 781 записи, чтобы результат не зависел от первых недель теста.
+    Xs = X.drop(columns=[cfg["data"]["id_column"]], errors="ignore")
+    ys = y
     scoring = SCORING.get(metric, None)
     if task == "multiclass" and metric == "roc_auc":
         scoring = "roc_auc_ovr"
@@ -178,15 +155,15 @@ def importance(cfg, pipe, X: pd.DataFrame, y: pd.Series, metric: str, task: str,
                                   random_state=cfg["project"]["seed"], n_jobs=1)
     skip = {cfg["data"].get("id_column"), cfg["data"].get("time_column")}
     rows += [{"feature": c, "method": "permutation", "importance": float(m), "std": float(s)}
-             for c, m, s in zip(X.columns, perm.importances_mean, perm.importances_std,
+             for c, m, s in zip(Xs.columns, perm.importances_mean, perm.importances_std,
                                 strict=True) if c not in skip]
     imp = pd.DataFrame(rows).sort_values(["method", "importance"], ascending=[True, False])
 
-    method = "shap_mean_abs" if (imp["method"] == "shap_mean_abs").any() else "permutation"
-    top = imp[imp["method"] == method].head(15).iloc[::-1]
+    top = imp.head(15).iloc[::-1]
     fig, ax = plt.subplots(figsize=(7, 5))
-    ax.barh(top["feature"], top["importance"])
-    ax.set(title=f"Важность признаков ({method})", xlabel="важность")
+    ax.barh(top["feature"], top["importance"], xerr=top["std"], color="#176d76", capsize=3)
+    ax.axvline(0, color="gray", lw=1)
+    ax.set(title="Вклад признаков в ранжирование", xlabel="Снижение AP при перестановке, среднее ± SD")
     fig.tight_layout()
     fig.savefig(fig_dir / "feature_importance.png", dpi=120)
     plt.close(fig)
@@ -200,12 +177,11 @@ def errors_table(cfg, X: pd.DataFrame, y: pd.Series, pred, proba, classes, task)
     if task == "regression":
         out["abs_error"] = np.abs(out["y_true"] - out["y_pred"])
         return out.sort_values("abs_error", ascending=False).head(cfg["evaluation"]["n_errors"])
-    if proba is not None:
-        out["confidence"] = proba.max(axis=1)
-    wrong = out[out["y_true"] != out["y_pred"]]
-    if "confidence" in wrong:
-        wrong = wrong.sort_values("confidence", ascending=False)
-    return wrong.head(cfg["evaluation"]["n_errors"])
+    out["probability"] = proba[:, 1]
+    n = cfg["evaluation"]["n_errors"] // 2
+    fn = out[(out.y_true == 1) & (out.y_pred == 0)].nsmallest(n, "probability")
+    fp = out[(out.y_true == 0) & (out.y_pred == 1)].nlargest(n, "probability")
+    return pd.concat([fn.assign(error="FN"), fp.assign(error="FP")], ignore_index=True)
 
 
 def slices(cfg, X, y, pred, proba, task, metric) -> pd.DataFrame:
@@ -221,7 +197,10 @@ def slices(cfg, X, y, pred, proba, task, metric) -> pd.DataFrame:
             score = float(fn(yi, pi, pri))
         except ValueError:
             score = float("nan")
-        rows.append({"slice_column": col, "value": value, "n": len(idx), metric: round(score, 4)})
+        rows.append({"slice_column": col, "value": value, "n": len(idx),
+                     "prevalence": round(float(yi.mean()), 5),
+                     "recall": float(pi[yi == 1].mean()) if yi.sum() else None,
+                     metric: round(score, 5)})
     return pd.DataFrame(rows).sort_values("n", ascending=False)
 
 
@@ -230,7 +209,7 @@ def update_model_card(card: Path, metrics: dict[str, Any], ev: dict[str, Any]) -
         return
     m = metrics["primary_metric"]
     lines = [CARD_START, "",
-             f"Основная метрика: **{m}** на test, {int(ev['level'] * 100)} % ДИ "
+             f"Основная метрика **{m}** на test, {int(ev['level'] * 100)} % ДИ "
              f"(бутстреп, {ev['n_bootstrap']} выборок). Лучшая модель выбрана по val.", "",
              f"| Модель | Семейство | {m} | ДИ |", "|---|---|---|---|"]
     for name, rec in metrics["models"].items():
@@ -238,12 +217,12 @@ def update_model_card(card: Path, metrics: dict[str, Any], ev: dict[str, Any]) -
         mark = " (лучшая)" if name == metrics["best"] else ""
         lines.append(f"| {name}{mark} | {rec['family']}/{rec['framework']} | {ci['value']:.4f} | "
                      f"[{ci['ci_low']:.4f}; {ci['ci_high']:.4f}] |")
-    d = ev["delta_best_vs_baseline"]
+    d = ev["delta_best_vs_boosting"] if metrics["best"] == metrics["baseline"] else ev["delta_best_vs_baseline"]
     lines += ["", f"Разница {d['best']} − {d['baseline']}: {d['delta']:+.4f} "
                   f"[{d['ci_low']:+.4f}; {d['ci_high']:+.4f}].", ""]
     if ev.get("calibration") and ev["calibration"].get("ece") is not None:
         c = ev["calibration"]
-        lines += [f"Калибровка: Brier = {c['brier']}, ECE = {c['ece']}.", ""]
+        lines += [f"После калибровки Brier = {c['brier']}, ECE = {c['ece']}.", ""]
     lines.append(CARD_END)
     text = card.read_text("utf-8")
     block = "\n".join(lines)
@@ -261,13 +240,30 @@ def run(cfg: dict[str, Any], p: dict[str, Any], update_card: bool = True) -> dic
     X, y = data_mod.xy(test, cfg)
     task, metric = metrics["task"], metrics["primary_metric"]
     best = metrics["best"]
-    pred, proba = model_outputs(preds, best)
+    if not (np.array_equal(preds.row_id, X.row_id) and np.array_equal(preds.y_true, y)):
+        raise ValueError("Снимок прогнозов получен для другого разбиения")
+    pred, proba = model_outputs(preds, "calibrated")
+    raw = model_outputs(preds, best)[1][:, 1]
+    if not np.allclose(pipe.predict_proba(X), proba):
+        raise ValueError("Сохранённая модель не соответствует снимку прогнозов")
     classes = list(getattr(pipe, "classes_", []))
 
     ev = intervals(cfg, metrics, preds)
     ev["best"] = best
     ev["test_metrics_best"] = compute_all(task, y, pred, proba)
     ev["calibration"] = calibration(task, y.to_numpy(), proba, pred, classes, figs)
+    ev["before_calibration"] = {
+        "brier": float(brier_score_loss(y, raw)), "ece": expected_calibration_error(y, raw)
+    }
+    limit = int(np.ceil(0.10 * len(y)))
+    order = np.argsort(-proba[:, 1], kind="stable")[:limit]
+    hits = int(y.iloc[order].sum())
+    ev["top_decile"] = {"contacts": limit, "hits": hits, "precision": hits / limit,
+                        "lift": hits / limit / float(y.mean()), "recall": hits / int(y.sum())}
+    ev["confusion"] = {
+        "tn": int(((y == 0) & (pred == 0)).sum()), "fp": int(((y == 0) & (pred == 1)).sum()),
+        "fn": int(((y == 1) & (pred == 0)).sum()), "tp": int(((y == 1) & (pred == 1)).sum()),
+    }
     diagnostic_plots(task, y, pred, proba, classes, figs)
     imp = importance(cfg, pipe, X, y, metric, task, figs)
     imp.to_csv(reports / "feature_importance.csv", index=False)
@@ -275,7 +271,7 @@ def run(cfg: dict[str, Any], p: dict[str, Any], update_card: bool = True) -> dic
     slices(cfg, X, y, pred, proba, task, metric).to_csv(reports / "slices.csv", index=False)
     (reports / "evaluation.json").write_text(json.dumps(ev, ensure_ascii=False, indent=2,
                                                         default=str), "utf-8")
-    if update_card:
+    if update_card and not cfg["_smoke"]:
         update_model_card(Path(p["docs"]) / "model_card.md", metrics, ev)
     return ev
 
