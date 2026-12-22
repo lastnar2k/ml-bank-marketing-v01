@@ -16,3 +16,10 @@ tests
 grader
 *.md
 !README.md
+data
+.pytest_cache
+.ruff_cache
+pytest-of-*
+.env
+grade.json
+docs

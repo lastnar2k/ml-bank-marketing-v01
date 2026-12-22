@@ -16,13 +16,13 @@ RUN apt-get update \
 COPY --from=ghcr.io/astral-sh/uv:0.13 /uv /uvx /bin/
 
 WORKDIR /app
-ENV UV_COMPILE_BYTECODE=1 \
+ENV UV_COMPILE_BYTECODE=0 \
     UV_LINK_MODE=copy \
     UV_PYTHON_DOWNLOADS=never \
     PYTHONUNBUFFERED=1
 
 # 1) Зависимости отдельным слоем: пересобираются, только когда меняется uv.lock.
-#    Если лучшая модель — PyTorch, добавьте --group torch (или экспортируйте её в ONNX).
+#    Для регрессии достаточно основной группы зависимостей.
 COPY pyproject.toml uv.lock README.md ./
 RUN uv sync --locked --no-dev --no-install-project
 
@@ -35,10 +35,9 @@ RUN uv sync --locked --no-dev
 ENV PATH="/app/.venv/bin:$PATH" \
     MODEL_PATH=/app/models/model.joblib
 
-# TODO (этап 5): контейнер не должен работать от root — создайте пользователя и переключитесь
-#   на него инструкцией USER.
-# TODO (этап 5): добавьте HEALTHCHECK, который дёргает /health (curl в slim-образе нет,
-#   используйте python -c "import urllib.request; ...").
+RUN useradd --create-home --uid 10001 app
+USER app
+HEALTHCHECK --interval=15s --timeout=5s --start-period=25s --retries=3 CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health',timeout=3)"]
 
 EXPOSE 8000
 CMD ["uvicorn", "mlproject.api:app", "--host", "0.0.0.0", "--port", "8000"]

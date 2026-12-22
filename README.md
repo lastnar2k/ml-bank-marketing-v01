@@ -63,3 +63,38 @@
 ![Калибровка вероятностей](reports/figures/calibration.png)
 
 [Карточка модели](docs/model_card.md) · [Интервалы и метрики](reports/evaluation.json) · [ROC и PR](reports/figures/roc_pr.png) · [Матрица ошибок](reports/figures/confusion_matrix.png) · [Важность](reports/figures/feature_importance.png) · [Ноутбук](notebooks/02_evaluation.py)
+
+## Этап 5. Сервис предсказаний
+
+Готовый конвейер и [метаданные](models/model_meta.json) включены в репозиторий. Для локального запуска достаточно выполнить из корня проекта команды ниже. Полный датасет и PyTorch для получения прогноза не требуются.
+
+```bash
+uv sync --locked
+uv run uvicorn mlproject.api:app --host 127.0.0.1 --port 8000
+```
+
+Запуск в Docker на том же порту выполняется отдельно, после остановки локального процесса. В контейнере используется непривилегированная учётная запись. Проверка готовности обращается к `/health`.
+
+```bash
+docker build -t bank-v01 .
+docker run --rm -p 127.0.0.1:8000:8000 bank-v01
+```
+
+Проверка из второго терминала в Linux или macOS. Схема доступна в [Swagger UI](http://127.0.0.1:8000/docs) работающего сервиса.
+
+```bash
+curl -fsS http://127.0.0.1:8000/health
+curl -fsS http://127.0.0.1:8000/predict \
+  -H 'Content-Type: application/json' \
+  -d '{"balance":400,"day":10,"campaign":1,"pdays":-1,"previous":0,"housing":"no","loan":"no","contact":"cellular","month":"may","poutcome":"unknown"}'
+```
+
+Ответ сохранённой модели для этого запроса
+
+```json
+{"prediction":0,"probability":0.09955039863382446,"model_version":"bank-marketing-v01-baseline-202612220649"}
+```
+
+Оценка 0,0996 ниже порога 0,20, поэтому возвращён класс 0. Неизвестный канал допустим, лишние поля (например, длительность), несогласованная история и невозможные даты дают HTTP 422. Если отсутствует модель или файл метаданных, сервис сообщает HTTP 503.
+
+Команда `uv run python -m mlproject.benchmark` измеряет полное время от отправки до чтения ответа. На Linux x86_64 с Python 3.14.11 и одним процессом Uvicorn после 20 прогревочных запросов выполнено 200 последовательных POST по одному локальному соединению. Медиана составила **7,399 мс**, p95 — **9,853 мс**, p99 — 11,194 мс. Все ответы совпали. Этот [замер](reports/latency.json) не учитывает внешнюю сеть и конкурирующие запросы.
